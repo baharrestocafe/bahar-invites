@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>بهار | سكانر الكيو آر</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js"></script>
+<style>
+  :root{
+    --green:#153A32; --green-dark:#0E2621; --gold:#C8A24B; --gold-light:#E7CD8B;
+    --cream:#F6EFE0; --maroon:#7A2231;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%; margin:0;}
+  body{
+    background:var(--green-dark); font-family:'Tajawal',sans-serif; color:var(--cream);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    min-height:100vh; padding:20px;
+  }
+  h1{font-weight:900; font-size:20px; margin:0 0 4px;}
+  .sub{color:var(--gold-light); font-size:13px; margin-bottom:20px; text-align:center;}
+
+  .scan-box{
+    position:relative; width:100%; max-width:340px; aspect-ratio:1/1; border-radius:16px;
+    overflow:hidden; border:2px solid var(--gold); background:#000;
+  }
+  video, canvas{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
+  canvas{display:none;}
+
+  .frame{
+    position:absolute; inset:24px; border:3px solid var(--gold-light); border-radius:12px;
+    pointer-events:none; box-shadow:0 0 0 999px rgba(0,0,0,.35);
+  }
+
+  .status{
+    margin-top:18px; font-size:14px; text-align:center; min-height:20px; color:var(--gold-light);
+  }
+
+  #startBtn{
+    margin-top:18px; padding:14px 28px; border:none; border-radius:10px; background:var(--gold);
+    color:#201A10; font-family:'Tajawal'; font-weight:700; font-size:15px; cursor:pointer;
+  }
+
+  .err{color:#E7A5A5;}
+</style>
+</head>
+<body>
+
+<h1>بهار</h1>
+<div class="sub">وجّه الكامرة نحو الكيو آر حق بطاقة الزبون</div>
+
+<div class="scan-box" id="scanBox" style="display:none;">
+  <video id="video" playsinline muted></video>
+  <canvas id="canvas"></canvas>
+  <div class="frame"></div>
+</div>
+
+<button id="startBtn">تشغيل الكامرة</button>
+<div class="status" id="status"></div>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const statusEl = document.getElementById('status');
+const startBtn = document.getElementById('startBtn');
+const scanBox = document.getElementById('scanBox');
+
+let scanning = false;
+let stream = null;
+
+async function startCamera(){
+  statusEl.textContent = '';
+  statusEl.className = 'status';
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } }
+    });
+    video.srcObject = stream;
+    await video.play();
+    scanBox.style.display = 'block';
+    startBtn.style.display = 'none';
+    scanning = true;
+    requestAnimationFrame(tick);
+  }catch(err){
+    statusEl.className = 'status err';
+    if(err.name === 'NotAllowedError'){
+      statusEl.textContent = 'رفضت صلاحية الكامرة. فعّلها من إعدادات المتصفح وحاول مرة ثانية';
+    }else if(err.name === 'NotFoundError'){
+      statusEl.textContent = 'ما لكينا كامرة بهذا الجهاز';
+    }else{
+      statusEl.textContent = 'تعذر فتح الكامرة: ' + err.message;
+    }
+  }
+}
+
+function tick(){
+  if(!scanning) return;
+
+  if(video.readyState === video.HAVE_ENOUGH_DATA){
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(imageData.data, imageData.width, imageData.height, {
+      inversionAttempts: 'dontInvert'
+    });
+
+    if(code && code.data){
+      onDecoded(code.data);
+      return;
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+function stopCamera(){
+  scanning = false;
+  if(stream){
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+}
+
+function onDecoded(text){
+  stopCamera();
+  statusEl.className = 'status';
+  statusEl.textContent = 'تم قراءة الكود، جاري التحويل...';
+
+  // القيمة المفكوكة هي رابط صفحة التحقق (Apps Script) نفسها
+  if(/^https?:\/\//i.test(text)){
+    window.location.href = text;
+  }else{
+    statusEl.className = 'status err';
+    statusEl.textContent = 'هذا الكود مو من نظام بهار';
+    setTimeout(() => { scanning = true; requestAnimationFrame(tick); }, 1500);
+  }
+}
+
+startBtn.addEventListener('click', startCamera);
+</script>
+</body>
+</html>
