@@ -6,7 +6,7 @@
 <title>بهار | توليد بطاقة دعوة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
   :root{
@@ -210,12 +210,33 @@ async function generateCard(){
 
 function downloadCard(){
   const card = document.getElementById('card');
-  html2canvas(card, {backgroundColor:null, scale:3, useCORS:true, foreignObjectRendering:true}).then(canvas=>{
+  const btn = document.getElementById('download-btn');
+  btn.disabled = true;
+  const originalText = btn.textContent;
+  btn.textContent = 'جاري التجهيز...';
+
+  document.fonts.ready.then(() => {
+    // تأخير بسيط يضمن اكتمال رسم الخط والـ QR قبل الالتقاط
+    return new Promise(resolve => setTimeout(resolve, 300));
+  }).then(() => {
+    return htmlToImage.toPng(card, {
+      pixelRatio: 3,
+      backgroundColor: null,
+      cacheBust: true
+    });
+  }).then(dataUrl => {
     const link = document.createElement('a');
     const name = document.getElementById('custName').value.trim() || 'بطاقة';
     link.download = `دعوة-${name}.png`;
-    link.href = canvas.toDataURL('image/png');
+    link.href = dataUrl;
     link.click();
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }).catch(err => {
+    console.error(err);
+    alert('صار خطأ بتصدير الصورة، حاول مرة ثانية');
+    btn.disabled = false;
+    btn.textContent = originalText;
   });
 }
 </script>
